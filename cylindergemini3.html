@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cylindrical Construction</title>
+    <style>
+        /* --- Material Design System --- */
+        :root {
+            --md-sys-color-primary: #1A73E8;
+            --md-sys-color-on-primary: #FFFFFF;
+            --md-sys-color-surface: #FFFFFF;
+            --md-sys-color-background: #F0F2F5;
+            --md-sys-color-outline: #747775;
+            --md-sys-color-on-surface: #1F1F1F;
+            --md-sys-color-surface-variant: #E1E3E1;
+            --elevation-2: 0 2px 6px 2px rgba(0, 0, 0, 0.15), 0 1px 2px 0 rgba(0, 0, 0, 0.3);
+        }
+
+        body {
+            margin: 0;
+            background-color: var(--md-sys-color-background);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: 'Roboto', 'Segoe UI', BlinkMacSystemFont, system-ui, -apple-system, sans-serif;
+            color: var(--md-sys-color-on-surface);
+        }
+
+        /* Material Card Container */
+        .card {
+            background-color: var(--md-sys-color-surface);
+            border-radius: 24px;
+            padding: 24px;
+            box-shadow: var(--elevation-2);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+            transition: box-shadow 0.3s ease;
+        }
+
+        canvas {
+            background-color: #FAFAFA; /* Very light grey for canvas paper feel */
+            border-radius: 16px;
+            border: 1px solid #E0E0E0;
+        }
+
+        /* Google Material Button Style */
+        button {
+            height: 48px;
+            padding: 0 24px;
+            font-size: 14px;
+            font-weight: 500;
+            letter-spacing: 0.1px;
+            text-transform: uppercase;
+            color: var(--md-sys-color-on-primary);
+            background-color: var(--md-sys-color-primary);
+            border: none;
+            border-radius: 24px; /* Pill shape */
+            cursor: pointer;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.3), 0 1px 3px 1px rgba(0,0,0,0.15);
+            transition: background-color 0.2s, box-shadow 0.2s, transform 0.1s;
+            min-width: 280px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        button:hover {
+            background-color: #1557B0; /* Darker Blue */
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3), 0 4px 8px 3px rgba(0,0,0,0.15);
+        }
+
+        button:active {
+            background-color: #164FA5;
+            transform: scale(0.98);
+        }
+
+        button:disabled {
+            background-color: rgba(28, 27, 31, 0.12);
+            color: rgba(28, 27, 31, 0.38);
+            box-shadow: none;
+            cursor: default;
+        }
+
+        .status-text {
+            font-size: 14px;
+            color: #5f6368;
+            margin-top: -10px;
+            font-weight: 400;
+        }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <canvas id="canvas"></canvas>
+    <div class="status-text" id="statusLabel">Ready to start</div>
+    <button id="nextBtn" onclick="nextStep()">
+        <span id="btnText">Start: Draw ρ (0 &rarr; a)</span>
+    </button>
+</div>
+
+<script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const btnText = document.getElementById('btnText');
+    const nextBtn = document.getElementById('nextBtn');
+    const statusLabel = document.getElementById('statusLabel');
+
+    // High DPI Scaling for crisp text
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect(); // get size from CSS if set, or defaults
+    
+    // Logic size
+    const width = 800;
+    const height = 500;
+    
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+    ctx.scale(dpr, dpr);
+
+    // Configuration
+    const centerX = width / 2;
+    const centerY = height / 2 + 80; 
+    const maxRadius = 150; // "a"
+    const maxHeight = 180; // "Z = 1"
+    const perspectiveY = 0.4; // Squashing factor
+
+    // Colors (Material Palette)
+    const colPrimary = '#1A73E8'; // Google Blue
+    const colFill = 'rgba(26, 115, 232, 0.12)'; // Light Blue Fill
+    const colText = '#202124'; // Dark Grey
+    const colAxis = '#DADCE0'; // Light Grey lines
+
+    // Animation Variables
+    let step = 0; 
+    let currentRadius = 0;
+    let currentAngle = 0;
+    let currentHeight = 0;
+
+    function draw() {
+        // Clear screen (White background)
+        ctx.fillStyle = '#FAFAFA';
+        ctx.fillRect(0, 0, width, height);
+
+        // Helper: 3D to 2D
+        function getIso(r, theta, z) {
+            const x = centerX + r * Math.cos(theta);
+            const y = centerY + r * Math.sin(theta) * perspectiveY - z;
+            return { x, y };
+        }
+
+        // --- DRAWING LOGIC ---
+
+        // 1. Draw Center Pivot
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, 4, 0, 2*Math.PI);
+        ctx.fillStyle = colPrimary;
+        ctx.fill();
+
+        // 2. Logic: Radius (0 to a)
+        if (step === 1) {
+            if (currentRadius < maxRadius) currentRadius += 2.5;
+            else {
+                currentRadius = maxRadius;
+                step = 2; // Wait
+                updateUI("Rotate: θ (0 &rarr; 2π)", false, "Radius defined as 'a'");
+            }
+        }
+        if (step >= 2) currentRadius = maxRadius;
+
+        // Draw Radius Line
+        if (step >= 1) {
+            const p = getIso(currentRadius, 0, 0);
+            
+            // Draw Line
+            ctx.beginPath();
+            ctx.moveTo(centerX, centerY);
+            ctx.lineTo(p.x, p.y);
+            ctx.strokeStyle = colPrimary;
+            ctx.lineWidth = 3;
+            ctx.lineCap = 'round';
+            ctx.stroke();
+            
+            // Label
+            if (step < 3) {
+                drawLabel(step === 1 ? `ρ` : `ρ = a`, p.x + 10, p.y);
+            }
+        }
+
+        // 3. Logic: Rotation (0 to 2pi)
+        if (step === 3) {
+            if (currentAngle < 2 * Math.PI) currentAngle += 0.06;
+            else {
+                currentAngle = 2 * Math.PI;
+                step = 4; // Wait
+                updateUI("Elevate: z (0 &rarr; 1)", false, "Circle complete (2π)");
+            }
+        }
+        if (step >= 4) currentAngle = 2 * Math.PI;
+
+        // Draw Disk
+        if (step >= 3) {
+            ctx.beginPath();
+            ctx.moveTo(centerX, centerY);
+            for(let a = 0; a <= currentAngle; a += 0.1) {
+                const p = getIso(maxRadius, a, 0);
+                ctx.lineTo(p.x, p.y);
+            }
+            const endP = getIso(maxRadius, currentAngle, 0);
+            ctx.lineTo(endP.x, endP.y);
+            ctx.closePath();
+            
+            ctx.fillStyle = colFill;
+            ctx.fill();
+            
+            // Perimeter Line
+            ctx.strokeStyle = colPrimary;
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            // Dynamic Theta Label
+            if (step === 3 || step === 4) {
+                 // Draw a little arc for the angle
+                 ctx.beginPath();
+                 ctx.arc(centerX, centerY, 30, 0, perspectiveY * currentAngle); // rough approx for 2d arc
+                 ctx.stroke();
+                 drawLabel(`θ`, centerX + 40, centerY - 10);
+            }
+        }
+
+        // 4. Logic: Elevation (0 to 1)
+        if (step === 5) {
+            if (currentHeight < maxHeight) currentHeight += 2;
+            else {
+                currentHeight = maxHeight;
+                step = 6; // Wait
+                updateUI("Show Final Labels", false, "Cylinder extruded");
+            }
+        }
+        if (step >= 6) currentHeight = maxHeight;
+
+        // Draw Cylinder Structure
+        if (step >= 5) {
+            const topY = centerY - currentHeight;
+
+            // Top Cap
+            ctx.beginPath();
+            ctx.ellipse(centerX, topY, maxRadius, maxRadius * perspectiveY, 0, 0, 2 * Math.PI);
+            ctx.fillStyle = colFill;
+            ctx.fill();
+            ctx.strokeStyle = colPrimary;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Sides
+            ctx.beginPath();
+            ctx.moveTo(centerX - maxRadius, centerY);
+            ctx.lineTo(centerX - maxRadius, topY);
+            ctx.stroke();
+            
+            ctx.beginPath();
+            ctx.moveTo(centerX + maxRadius, centerY);
+            ctx.lineTo(centerX + maxRadius, topY);
+            ctx.stroke();
+            
+            // Z-axis Center Line (Dashed)
+            ctx.beginPath();
+            ctx.setLineDash([6, 6]);
+            ctx.moveTo(centerX, centerY);
+            ctx.lineTo(centerX, topY);
+            ctx.strokeStyle = '#9AA0A6'; // Muted grey for internal axis
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            if (step === 5 || step === 6) {
+                let zVal = (currentHeight/maxHeight).toFixed(1);
+                drawLabel(`z = ${zVal}`, centerX + 10, centerY - currentHeight/2);
+            }
+        }
+
+        // 5. Final Labels
+        if (step === 7) {
+            ctx.font = "bold 16px Roboto, sans-serif";
+            ctx.fillStyle = colText;
+            
+            // Draw clear lines pointing to dimensions
+            drawDimensionLine(centerX, centerY + maxRadius*perspectiveY + 20, centerX + maxRadius, centerY + maxRadius*perspectiveY + 20, "ρ = a");
+            drawDimensionLine(centerX - maxRadius - 20, centerY, centerX - maxRadius - 20, centerY - maxHeight, "z = 0 → 1");
+            
+            ctx.fillText("θ = 0 → 2π", centerX - 40, centerY + maxRadius*perspectiveY + 50);
+        }
+
+        requestAnimationFrame(draw);
+    }
+
+    // Helper to draw text with a white background pill for readability
+    function drawLabel(text, x, y) {
+        ctx.font = "500 14px Roboto, sans-serif";
+        const width = ctx.measureText(text).width;
+        
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+        ctx.fillRect(x - 4, y - 14, width + 8, 18);
+        
+        ctx.fillStyle = colText;
+        ctx.fillText(text, x, y);
+    }
+
+    // Helper for technical drawing lines
+    function drawDimensionLine(x1, y1, x2, y2, text) {
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.strokeStyle = colText;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        
+        // Ticks
+        // ctx.fillRect(x1-2, y1-2, 4, 4);
+        // ctx.fillRect(x2-2, y2-2, 4, 4);
+
+        const midX = (x1+x2)/2;
+        const midY = (y1+y2)/2;
+        drawLabel(text, midX - 10, midY);
+    }
+
+    function updateUI(buttonText, disabled, status) {
+        btnText.innerHTML = buttonText;
+        nextBtn.disabled = disabled;
+        statusLabel.innerText = status;
+    }
+
+    function nextStep() {
+        if (step === 0) {
+            step = 1; 
+            updateUI("Drawing...", true, "Extending ρ from 0 to a");
+        } 
+        else if (step === 2) {
+            step = 3; 
+            updateUI("Rotating...", true, "Rotating θ around z-axis");
+        } 
+        else if (step === 4) {
+            step = 5; 
+            updateUI("Elevating...", true, "Extending z from 0 to 1");
+        }
+        else if (step === 6) {
+            step = 7; 
+            updateUI("Restart", false, "Construction Complete");
+        }
+        else if (step === 7) {
+            // Reset
+            step = 0;
+            currentRadius = 0;
+            currentAngle = 0;
+            currentHeight = 0;
+            updateUI("Start: Draw ρ (0 &rarr; a)", false, "Ready to start");
+        }
+    }
+
+    // Start Loop
+    draw();
+
+</script>
+
+</body>
+</html>
